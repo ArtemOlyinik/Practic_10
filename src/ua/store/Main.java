@@ -5,16 +5,19 @@ import ua.store.exception.EntityNotFoundException;
 import ua.store.model.Category;
 import ua.store.model.Product;
 import ua.store.model.User;
+import ua.store.service.AuthenticationService;
+import ua.store.service.ProductAccessValidation;
 import ua.store.service.StoreService;
 import ua.store.validation.UserValidationService;
 import ua.store.validation.ValidationResult;
 
 import java.util.List;
+import java.util.Optional;
 
 public class Main {
     public static void main(String[] args) {
-        System.out.println("=== Tech Store Demo (Practica 08) ===\n");
-        System.out.println("Patterns: Data Mapper + Singleton + Factory + Builder + Object Pool\n");
+        System.out.println("=== Tech Store Demo (Practica 10) ===\n");
+        System.out.println("Patterns: Service Layer + Authentication + Access Control\n");
 
         StoreService service = new StoreService();
 
@@ -143,7 +146,63 @@ public class Main {
         System.out.println("User with messages field: " + userWithMessages);
         System.out.println("Validation messages: " + userWithMessages.getValidationMessages());
 
+        System.out.println("\n=== AUTHENTICATION DEMO (Practica 10) ===");
+        System.out.println("Patterns: Service Layer + Authentication + Access Control\n");
+
+        AuthenticationService authService = AuthenticationService.getInstance();
+        ProductAccessValidation accessValidation = ProductAccessValidation.getInstance();
+
+        System.out.println("--- 15. User Registration (Service Layer) ---");
+        ValidationResult regResult = authService.register(
+                "johndoe",
+                "john.doe@gmail.com",
+                "Password123!",
+                "+380991234567"
+        );
+        if (regResult.hasErrors()) {
+            System.out.println("Registration errors: " + regResult.getMessages());
+        } else {
+            System.out.println("User registered successfully: johndoe");
+        }
+
+        System.out.println("\n--- 16. User Login ---");
+        Optional<String> sessionId = authService.login("johndoe", "Password123!");
+        if (sessionId.isPresent()) {
+            System.out.println("Login successful! Session: " + sessionId.get());
+        } else {
+            System.out.println("Login failed!");
+        }
+
+        System.out.println("\n--- 17. Get User by Session ---");
+        authService.getUserBySession(sessionId.orElse(""))
+                .ifPresent(user -> System.out.println("Current user: " + user.getLogin()));
+
+        System.out.println("\n--- 18. Access Control (ProductAccessValidation) ---");
+        User adminUser = User.builder().login("admin").email("admin@store.com").build();
+        User regularUser = User.builder().login("customer").email("customer@store.com").build();
+        Product sampleProduct = Product.builder().id(1).name("Test Product").build();
+
+        System.out.println("Admin can create: " + accessValidation.canCreateProduct(adminUser));
+        System.out.println("Customer can create: " + accessValidation.canCreateProduct(regularUser));
+        System.out.println("Admin can delete: " + accessValidation.canDeleteProduct(adminUser, sampleProduct));
+        System.out.println("Customer can delete: " + accessValidation.canDeleteProduct(regularUser, sampleProduct));
+
+        System.out.println("\n--- 19. Access Denied Reason ---");
+        accessValidation.getAccessDeniedReason(regularUser, ProductAccessValidation.Permission.CREATE)
+                .ifPresent(reason -> System.out.println("Reason: " + reason));
+
+        System.out.println("\n--- 20. Duplicate Registration ---");
+        ValidationResult dupResult = authService.register("johndoe", "other@email.com", "Pass123!", "+380991234567");
+        if (dupResult.hasErrors()) {
+            System.out.println("Error: " + dupResult.getMessages());
+        }
+
+        System.out.println("\n--- 21. Invalid Login Credentials ---");
+        authService.login("johndoe", "WrongPassword");
+
         System.out.println("\n=== Demo Complete ===");
         System.out.println("Available connections: " + ConnectionPool.getInstance().getAvailableCount());
+        System.out.println("Active users: " + authService.getUserCount());
+        System.out.println("Active sessions: " + authService.getActiveSessionCount());
     }
 }
